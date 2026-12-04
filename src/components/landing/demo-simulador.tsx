@@ -169,7 +169,7 @@ export function DemoSimulador() {
               {(
                 [
                   ["DAS", r.dasPuro, r.dasHib],
-                  ["IBS/CBS por fora (líquido)", 0, r.ivaLiq],
+                  ["IBS/CBS por fora (líquido)", r.ibsLiqPuro ?? 0, r.ivaLiq],
                   ["Custo tributário", r.custoPuro, r.custoHib],
                   ["Crédito gerado ao cliente", r.credPuro, r.credHib],
                 ] as const

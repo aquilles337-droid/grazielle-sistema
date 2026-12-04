@@ -365,9 +365,16 @@ export function Simulator({ companyId, initial }: { companyId: string; initial?:
             <div data-tour="sim-cenarios" className="grid gap-4 lg:grid-cols-2">
               <ScenarioCard
                 title="Cenário A — Simples puro"
-                subtitle="IBS e CBS dentro do DAS"
+                subtitle={result.ibsForaDoSimples ? "CBS no DAS · IBS por fora (sublimite)" : "IBS e CBS dentro do DAS"}
                 rows={[
                   ["DAS", result.dasPuro],
+                  ...(result.ibsForaDoSimples
+                    ? ([
+                        ["Débito IBS (regime regular)", result.ibsDebPuro ?? 0],
+                        ["(−) Crédito de IBS nas compras", -(result.ibsCredPuro ?? 0)],
+                        ["IBS líquido", result.ibsLiqPuro ?? 0],
+                      ] as [string, number][])
+                    : []),
                   ["Crédito transferido ao cliente", result.credPuro],
                 ]}
                 total={["Custo tributário", result.custoPuro]}
@@ -376,7 +383,7 @@ export function Simulator({ companyId, initial }: { companyId: string; initial?:
                 title="Cenário B — Híbrido"
                 subtitle="IBS e CBS apurados por fora"
                 rows={[
-                  ["DAS (sem a parcela IBS/CBS)", result.dasHib],
+                  [result.ibsForaDoSimples ? "DAS (sem a parcela da CBS)" : "DAS (sem a parcela IBS/CBS)", result.dasHib],
                   ["Débito IBS/CBS", result.ivaDeb],
                   ["(−) Crédito nas compras", -result.ivaCred],
                   ["IBS/CBS líquido", result.ivaLiq],
@@ -385,6 +392,13 @@ export function Simulator({ companyId, initial }: { companyId: string; initial?:
                 total={["Custo tributário", result.custoHib]}
               />
             </div>
+            {result.ibsForaDoSimples && (
+              <p className="-mt-2 text-xs text-muted-foreground">
+                <b>Excesso de sublimite (6ª faixa):</b> o Simples recolhe só a CBS; o IBS, como o ICMS/ISS, é apurado pelo
+                regime regular nos dois cenários. No Híbrido, a diferença é só a CBS, que sai do DAS e passa a ser
+                apurada por fora.
+              </p>
+            )}
 
             <Card data-tour="sim-memoria">
               <CardHeader>

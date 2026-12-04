@@ -91,6 +91,7 @@ os elementos destacados são marcados com `data-tour="..."`.
 - **IVA do ano:** 2027–2028 = CBS 9,11% + IBS 0,1% (arts. 344 e 347). 2029–2032 = CBS cheia (+0,1 p.p.) + 10/20/30/40% do IBS pleno — estimativa, pois as alíquotas de referência desses anos serão fixadas pelo Senado. 2033 = IVA pleno (26,5%).
 - **Opção pelo Híbrido:** semestral (janeiro ou julho), exercida em setembro ou março, irretratável no semestre (LC 123, art. 13, §§ 9º e 10).
 - **ICMS-ST:** vale enquanto existir ICMS (até 2032), com a parcela de ICMS do ano; ignorada no IVA pleno.
+- **Excesso de sublimite (6ª faixa):** o Simples recolhe só a CBS; o IBS é apurado pelo regime regular também no Simples puro (débito − crédito nas compras), e o cliente recebe crédito integral desse IBS. No Híbrido só a CBS muda de lugar. Conferido com a calculadora oficial da RFB (regime `SN_SUBLIMITE`, github.com/ReceitaFederal/calculadora-rtc-simples-nacional).
 - **Exportação:** o DAS sobre exportação exclui CBS, IBS e ICMS/ISS (`shareTotal`) em todos os horizontes.
 - **RBT12 = 0** (início de atividade): usa a alíquota nominal.
 - **Repasse mínimo:** `null` ("Inviável") quando o ganho do cliente é ≤ 0.

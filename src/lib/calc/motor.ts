@@ -121,6 +121,11 @@ export interface SimulationResult {
   /** A ST foi aplicada? (Anexo I/II, enquanto existir ICMS — até 2032) */
   stAplicada: boolean;
   // Cenário A — Simples puro
+  /** 6ª faixa (excesso de sublimite): IBS pelo regime regular também no Simples puro. Ausentes em simulações antigas. */
+  ibsForaDoSimples?: boolean;
+  ibsDebPuro?: number;
+  ibsCredPuro?: number;
+  ibsLiqPuro?: number;
   dasExp: number;
   dasPuro: number;
   credPuro: number;
@@ -211,7 +216,7 @@ export function simular({ empresa: e, premissas: p }: SimulationInput): Simulati
   //    (a mesma proporção em que o ICMS/ISS vira IBS nas tabelas do Simples). 2033: IVA pleno.
   const cbsCheia = p.cbsReferencia + REDUCAO_CBS_2027;
   const ivaCBS = em2027 ? p.cbsReferencia : cbsCheia;
-  const ivaIBS = em2027 ? p.ibsTransicao : Math.max(p.ivaPleno - cbsCheia, 0) * fracIBS;
+  const ivaIBS = em2027 ? p.ibsTransicao : Math.max(p.ivaPleno - cbsCheia, 0) * fracIBS; // PLENO: fração 1
   const iva = p.horizonte === "PLENO" ? p.ivaPleno : ivaCBS + ivaIBS;
   const ivaSaida = iva * (1 - e.reducaoSaida);
   const ivaCompra = iva * (1 - e.reducaoCompras);
@@ -232,9 +237,18 @@ export function simular({ empresa: e, premissas: p }: SimulationInput): Simulati
   const recST = stAplicada ? recInt * (e.pctSubstituicaoTributaria ?? 0) : 0;
   const reducaoDasST = recST * aliqEf * shareICMSISS;
 
+  // Excesso de sublimite (6ª faixa): o Simples recolhe só a CBS; o IBS (como o ICMS/ISS) é
+  // apurado pelo regime regular mesmo no Simples puro — LC 123, art. 13, § 1º, XIII, e regime
+  // "SN_SUBLIMITE" da calculadora oficial da RFB. Nesse caso o Híbrido só tira a CBS do DAS.
+  const ibsForaDoSimples = e.faixa === 6;
+  const ibsDebPuro = ibsForaDoSimples ? recInt * ivaIBS * (1 - e.reducaoSaida) : 0;
+  const ibsCredPuro = ibsForaDoSimples ? comp * ivaIBS * (1 - e.reducaoCompras) : 0;
+  const ibsBrutoPuro = ibsDebPuro - ibsCredPuro;
+  const ibsLiqPuro = p.saldoCredorRecuperavel ? ibsBrutoPuro : Math.max(ibsBrutoPuro, 0);
+
   const dasPuro = recInt * aliqEf - reducaoDasST + dasExp;
-  const credPuro = recInt * aliqEf * shareSai;
-  const custoPuro = dasPuro;
+  const credPuro = recInt * aliqEf * shareSai + ibsDebPuro;
+  const custoPuro = dasPuro + ibsLiqPuro;
 
   // 6. Cenário B — Híbrido
   const dasHib = recInt * aliqEf * (1 - shareSai) - reducaoDasST + dasExp;
@@ -279,6 +293,10 @@ export function simular({ empresa: e, premissas: p }: SimulationInput): Simulati
     comp,
     recST,
     reducaoDasST,
+    ibsForaDoSimples,
+    ibsDebPuro,
+    ibsCredPuro,
+    ibsLiqPuro,
     stAplicada,
     dasExp,
     dasPuro,

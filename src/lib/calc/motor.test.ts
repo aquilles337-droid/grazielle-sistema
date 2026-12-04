@@ -278,3 +278,27 @@ describe("transição ano a ano (LC 214/2025, Anexos XVIII a XXII; LC 227/2026)"
     expect(r.reducaoDasST).toBeCloseTo(50_000 * r.aliqEf * 0.268, 6);
   });
 });
+
+describe("6ª faixa — excesso de sublimite: IBS pelo regime regular também no Simples puro", () => {
+  const e: DadosEmpresa = { ...base, anexo: "III", faixa: 6, rbt12: 4_000_000, receitaMensal: 300_000, pctComprasCreditaveis: 0.2 };
+
+  it("no IVA pleno o puro paga o IBS por fora e o Híbrido só acrescenta a CBS", () => {
+    const r = simular({ empresa: e, premissas: PREMISSAS_PADRAO });
+    const ibs = 0.265 - 0.0921;
+    expect(r.ibsForaDoSimples).toBe(true);
+    expect(r.ibsDebPuro).toBeCloseTo(300_000 * ibs, 6);
+    expect(r.ibsLiqPuro).toBeCloseTo(300_000 * ibs - 60_000 * ibs, 6);
+    expect(r.custoPuro).toBeCloseTo(r.dasPuro + (r.ibsLiqPuro ?? 0), 6);
+    // Diferença entre os cenários = só a CBS: sai a CBS do DAS, entra a CBS líquida por fora
+    const cbsLiq = 300_000 * 0.0921 - 60_000 * 0.0921;
+    expect(r.deltaCusto).toBeCloseTo(cbsLiq - 300_000 * r.aliqEf * r.shareSai, 6);
+    expect(r.credPuro).toBeCloseTo(300_000 * r.aliqEf * r.shareSai + 300_000 * ibs, 6);
+  });
+
+  it("faixas 1 a 5 não pagam IBS por fora no puro", () => {
+    const r = simular({ empresa: base, premissas: PREMISSAS_PADRAO });
+    expect(r.ibsForaDoSimples).toBe(false);
+    expect(r.ibsLiqPuro).toBe(0);
+    expect(r.custoPuro).toBe(r.dasPuro);
+  });
+});

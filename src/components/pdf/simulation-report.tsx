@@ -119,9 +119,9 @@ export function SimulationReport({ escritorio, logo, contador, crc, empresa, tit
 
   const comparativo: [string, number, number][] = [
     ["DAS", r.dasPuro, r.dasHib],
-    ["IBS/CBS por fora (débito)", 0, r.ivaDeb],
-    ["(-) Crédito nas compras", 0, -r.ivaCred],
-    ["IBS/CBS líquido", 0, r.ivaLiq],
+    ["IBS/CBS por fora (débito)", r.ibsDebPuro ?? 0, r.ivaDeb],
+    ["(-) Crédito nas compras", -(r.ibsCredPuro ?? 0), -r.ivaCred],
+    ["IBS/CBS líquido", r.ibsLiqPuro ?? 0, r.ivaLiq],
     ["Crédito transferido ao cliente", r.credPuro, r.credHib],
   ];
 
