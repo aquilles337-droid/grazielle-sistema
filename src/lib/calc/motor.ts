@@ -83,6 +83,15 @@ export interface DadosEmpresa {
    * nessa parte da receita o DAS é calculado sem a parcela do ICMS (LC 123, art. 18, §4-A).
    */
   pctSubstituicaoTributaria?: number;
+  /**
+   * % da receita interna tributada (fora a imune) com ISS retido pelo tomador, isento ou não incidente.
+   * Só Anexos III a V, faixas 1 a 5, enquanto existir ISS (até 2032).
+   */
+  pctISSRetido?: number;
+  /** % da receita interna imune ao IBS/CBS (LC 214/2025, art. 9º, IV a VII). */
+  pctImune?: number;
+  /** A imunidade anula os créditos das compras na proporção (fonogramas, ouro — art. 51, § 1º)? */
+  imuneAnulaCredito?: boolean;
 }
 
 export interface SimulationInput {
@@ -120,6 +129,14 @@ export interface SimulationResult {
   reducaoDasST: number;
   /** A ST foi aplicada? (Anexo I/II, enquanto existir ICMS — até 2032) */
   stAplicada: boolean;
+  /** Receita imune ao IBS/CBS, redução que ela gera no DAS e fração dos créditos anulada (ausentes em simulações antigas). */
+  recImune?: number;
+  reducaoDasImune?: number;
+  fatorAnulacao?: number;
+  /** Receita com ISS retido/isento/não incidente e a redução no DAS (Anexos III a V, até 2032). */
+  recISSRetido?: number;
+  reducaoDasISS?: number;
+  issAplicado?: boolean;
   // Cenário A — Simples puro
   /** 6ª faixa (excesso de sublimite): IBS pelo regime regular também no Simples puro. Ausentes em simulações antigas. */
   ibsForaDoSimples?: boolean;
@@ -193,6 +210,10 @@ export function simular({ empresa: e, premissas: p }: SimulationInput): Simulati
   let shareCBS = em2027 && tabela.shareCBS2027 !== undefined ? tabela.shareCBS2027 : tabela.shareCBS;
   let shareIBS = tabela.shareIBS * fracIBS;
   let shareICMSISS = tabela.shareIBS - shareIBS;
+  // Partilha "sem redistribuição" do ISS: usada na receita em que o ISS não entra no cálculo
+  // (retido, isento ou não incidente) — Solução de Consulta Cosit 298/2019, como na calculadora da RFB.
+  const shareSaiSemRedist = shareCBS + shareIBS;
+  const shareISSSemRedist = shareICMSISS;
   // Teto do ISS (5ª faixa dos Anexos III e IV): acima dele o ISS fica fixo e o excedente
   // (alíquota efetiva − teto) é repartido pelos coeficientes da lei.
   let tetoISSAplicado = false;
@@ -225,39 +246,63 @@ export function simular({ empresa: e, premissas: p }: SimulationInput): Simulati
   const recExp = e.receitaMensal * e.pctExportacao;
   const recInt = e.receitaMensal - recExp;
   const comp = e.receitaMensal * e.pctComprasCreditaveis;
+  // Receita imune ao IBS/CBS (LC 214/2025, art. 9º, IV a VII: livros, fonogramas, radiodifusão
+  // gratuita, ouro ativo financeiro): sem IBS/CBS e sem ICMS/ISS no DAS, sem débito no Híbrido e sem
+  // crédito ao cliente — tpRBSN 2 da calculadora da RFB.
+  const recImune = recInt * (e.pctImune ?? 0);
+  const recTrib = recInt - recImune;
+  // Anulação proporcional dos créditos nas compras (art. 51, § 1º), exceto livros e radiodifusão (§ 2º)
+  const fatorAnulacao = e.imuneAnulaCredito && e.receitaMensal > 0 ? recImune / e.receitaMensal : 0;
+  const compCred = comp * (1 - fatorAnulacao);
 
-  // 5. Cenário A — Simples puro (exportação é imune à fatia CBS/IBS/ICMS/ISS do DAS)
+  // 5. Cenário A — Simples puro
+  // Exportação e receita imune: o DAS sai sem CBS/IBS/ICMS/ISS (LC 123, art. 18, §§ 14 e 14-A)
   const dasExp = recExp * aliqEf * (1 - shareTotal);
+  const reducaoDasImune = recImune * aliqEf * shareTotal;
 
   // ICMS-ST: na receita com ICMS já retido, o DAS sai sem a parcela do ICMS (Anexos I/II).
   // Vale enquanto existir ICMS (até 2032); no IVA pleno o ICMS foi extinto e a ST deixa de existir.
   // O ICMS continua no DAS nos dois cenários, então a redução é igual em ambos.
   const stAplicada =
     p.horizonte !== "PLENO" && (e.anexo === "I" || e.anexo === "II") && (e.pctSubstituicaoTributaria ?? 0) > 0;
-  const recST = stAplicada ? recInt * (e.pctSubstituicaoTributaria ?? 0) : 0;
+  const recST = stAplicada ? recTrib * (e.pctSubstituicaoTributaria ?? 0) : 0;
   const reducaoDasST = recST * aliqEf * shareICMSISS;
+
+  // ISS retido pelo tomador, isento ou não incidente (Anexos III a V, faixas 1 a 5, até 2032):
+  // o DAS dessa receita sai sem o ISS (LC 123, art. 18, § 20, e art. 21, § 4º), com a partilha
+  // sem redistribuição. Igual nos dois cenários, salvo a fatia CBS/IBS que sai no Híbrido.
+  const issAplicado =
+    p.horizonte !== "PLENO" &&
+    (e.anexo === "III" || e.anexo === "IV" || e.anexo === "V") &&
+    e.faixa !== 6 &&
+    (e.pctISSRetido ?? 0) > 0;
+  const recISSRetido = issAplicado ? recTrib * (e.pctISSRetido ?? 0) : 0;
+  const reducaoDasISS = recISSRetido * aliqEf * shareISSSemRedist;
+
+  // CBS + IBS dentro do DAS (é o que o cliente recebe de crédito no puro e o que sai no Híbrido)
+  const parcelaSai = (recTrib - recISSRetido) * aliqEf * shareSai + recISSRetido * aliqEf * shareSaiSemRedist;
 
   // Excesso de sublimite (6ª faixa): o Simples recolhe só a CBS; o IBS (como o ICMS/ISS) é
   // apurado pelo regime regular mesmo no Simples puro — LC 123, art. 13, § 1º, XIII, e regime
   // "SN_SUBLIMITE" da calculadora oficial da RFB. Nesse caso o Híbrido só tira a CBS do DAS.
   const ibsForaDoSimples = e.faixa === 6;
-  const ibsDebPuro = ibsForaDoSimples ? recInt * ivaIBS * (1 - e.reducaoSaida) : 0;
-  const ibsCredPuro = ibsForaDoSimples ? comp * ivaIBS * (1 - e.reducaoCompras) : 0;
+  const ibsDebPuro = ibsForaDoSimples ? recTrib * ivaIBS * (1 - e.reducaoSaida) : 0;
+  const ibsCredPuro = ibsForaDoSimples ? compCred * ivaIBS * (1 - e.reducaoCompras) : 0;
   const ibsBrutoPuro = ibsDebPuro - ibsCredPuro;
   const ibsLiqPuro = p.saldoCredorRecuperavel ? ibsBrutoPuro : Math.max(ibsBrutoPuro, 0);
 
-  const dasPuro = recInt * aliqEf - reducaoDasST + dasExp;
-  const credPuro = recInt * aliqEf * shareSai + ibsDebPuro;
+  const dasPuro = recInt * aliqEf - reducaoDasImune - reducaoDasST - reducaoDasISS + dasExp;
+  const credPuro = parcelaSai + ibsDebPuro;
   const custoPuro = dasPuro + ibsLiqPuro;
 
   // 6. Cenário B — Híbrido
-  const dasHib = recInt * aliqEf * (1 - shareSai) - reducaoDasST + dasExp;
-  const ivaDeb = recInt * ivaSaida;
-  const ivaCred = comp * ivaCompra;
+  const dasHib = dasPuro - parcelaSai;
+  const ivaDeb = recTrib * ivaSaida;
+  const ivaCred = compCred * ivaCompra;
   const bruto = ivaDeb - ivaCred;
   const ivaLiq = p.saldoCredorRecuperavel ? bruto : Math.max(bruto, 0);
   const custoHib = dasHib + ivaLiq;
-  const credHib = recInt * ivaSaida;
+  const credHib = recTrib * ivaSaida;
 
   // 7. Indicadores
   const deltaCusto = custoHib - custoPuro;
@@ -293,6 +338,12 @@ export function simular({ empresa: e, premissas: p }: SimulationInput): Simulati
     comp,
     recST,
     reducaoDasST,
+    recImune,
+    reducaoDasImune,
+    fatorAnulacao,
+    recISSRetido,
+    reducaoDasISS,
+    issAplicado,
     ibsForaDoSimples,
     ibsDebPuro,
     ibsCredPuro,

@@ -96,6 +96,9 @@ export const simulationInputSchema = z.object({
     reducaoSaida: fracao(),
     reducaoCompras: fracao(),
     pctSubstituicaoTributaria: fracao().optional(),
+    pctISSRetido: fracao().optional(),
+    pctImune: fracao().optional(),
+    imuneAnulaCredito: z.boolean().optional(),
   }),
   premissas: z.object({
     cbsReferencia: fracao(),

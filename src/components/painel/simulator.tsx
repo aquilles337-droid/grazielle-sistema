@@ -38,6 +38,9 @@ type FormState = {
   pctB2B: string;
   pctComprasCreditaveis: string;
   pctST: string;
+  pctISS: string;
+  pctImune: string;
+  imuneAnula: boolean;
   regimeSaida: RegimeSaida;
   reducaoSaida: string;
   reducaoCompras: string;
@@ -68,6 +71,9 @@ function toForm(input?: SimulationInput): FormState {
     pctB2B: e ? pct(e.pctB2B) : "50",
     pctComprasCreditaveis: e ? pct(e.pctComprasCreditaveis) : "40",
     pctST: e?.pctSubstituicaoTributaria ? pct(e.pctSubstituicaoTributaria) : "0",
+    pctISS: e?.pctISSRetido ? pct(e.pctISSRetido) : "0",
+    pctImune: e?.pctImune ? pct(e.pctImune) : "0",
+    imuneAnula: e?.imuneAnulaCredito ?? false,
     regimeSaida: e ? (e.regimeSaida ?? regimePorReducao(e.reducaoSaida)) : "PADRAO",
     reducaoSaida: e ? pct(e.reducaoSaida) : "0",
     reducaoCompras: e ? pct(e.reducaoCompras) : "0",
@@ -92,6 +98,10 @@ function toInput(f: FormState): SimulationInput {
       pctComprasCreditaveis: Math.min(frac(f.pctComprasCreditaveis), 5),
       // ICMS-ST só existe nos Anexos I e II (comércio e indústria)
       pctSubstituicaoTributaria: f.anexo === "I" || f.anexo === "II" ? Math.min(frac(f.pctST), 1) : 0,
+      // ISS retido/isento só existe nos anexos de serviço (III a V)
+      pctISSRetido: f.anexo === "I" || f.anexo === "II" ? 0 : Math.min(frac(f.pctISS), 1),
+      pctImune: Math.min(frac(f.pctImune), 1),
+      imuneAnulaCredito: num(f.pctImune) > 0 ? f.imuneAnula : false,
       regimeSaida: f.regimeSaida,
       reducaoSaida: Math.min(frac(f.reducaoSaida), 1),
       reducaoCompras: Math.min(frac(f.reducaoCompras), 1),
@@ -236,10 +246,50 @@ export function Simulator({ companyId, initial }: { companyId: string; initial?:
                 max={500}
                 onChange={(v) => set("pctComprasCreditaveis", v)}
               />
-              {(form.anexo === "I" || form.anexo === "II") && (
+              {form.anexo === "I" || form.anexo === "II" ? (
                 <PctField label="% Receita com ICMS-ST" value={form.pctST} onChange={(v) => set("pctST", v)} />
+              ) : (
+                <PctField label="% Receita com ISS retido/isento" value={form.pctISS} onChange={(v) => set("pctISS", v)} />
               )}
+              <PctField label="% Receita imune (IBS/CBS)" value={form.pctImune} onChange={(v) => set("pctImune", v)} />
             </div>
+            {num(form.pctImune) > 0 && (
+              <div className="-mt-2 grid gap-2">
+                <Field label="Créditos nas compras ligadas à receita imune">
+                  <NativeSelect
+                    value={form.imuneAnula ? "1" : "0"}
+                    onChange={(e) => set("imuneAnula", e.target.value === "1")}
+                  >
+                    <option value="0">Mantidos — livros, jornais, periódicos, radiodifusão gratuita</option>
+                    <option value="1">Anulados na proporção — fonogramas, ouro ativo financeiro</option>
+                  </NativeSelect>
+                </Field>
+                <p className="text-xs text-muted-foreground">
+                  <b>Receita imune</b> (LC 214/2025, art. 9º, IV a VII): sem IBS/CBS no DAS e por fora, e sem crédito
+                  para o cliente. A imunidade anula os créditos das compras na proporção da receita imune (art. 51, §
+                  1º), exceto livros, jornais, periódicos e radiodifusão gratuita (§ 2º).
+                </p>
+              </div>
+            )}
+            {!(form.anexo === "I" || form.anexo === "II") && num(form.pctISS) > 0 && (
+              <p className="-mt-2 text-xs text-muted-foreground">
+                {form.horizonte === "PLENO" ? (
+                  <>
+                    <b>ISS não aplicado no IVA pleno:</b> em 2033 o ISS já foi extinto. Escolha um ano entre{" "}
+                    <b>2027</b> e <b>2032</b> para ver o efeito.
+                  </>
+                ) : form.faixa === 6 ? (
+                  <>
+                    <b>6ª faixa:</b> acima do sublimite o ISS já é recolhido fora do DAS, então a retenção não muda o DAS.
+                  </>
+                ) : (
+                  <>
+                    <b>ISS retido pelo tomador, isento ou não incidente:</b> o DAS dessa receita sai sem o ISS, nos dois
+                    regimes, com a partilha sem redistribuição do teto (LC 123, art. 18, § 20, e art. 21, § 4º).
+                  </>
+                )}
+              </p>
+            )}
             {(form.anexo === "I" || form.anexo === "II") && num(form.pctST) > 0 && (
               <p className="-mt-2 text-xs text-muted-foreground">
                 {form.horizonte !== "PLENO" ? (
@@ -540,6 +590,21 @@ function Memoria({ result: r }: { result: SimulationResult }) {
       ? ([
           ["Receita com ICMS-ST", formatBRL(r.recST)],
           ["DAS sem ICMS na ST (cada regime)", `−${formatBRL(r.reducaoDasST)}`],
+        ] as [string, string][])
+      : []),
+    ...(r.issAplicado
+      ? ([
+          ["Receita com ISS retido/isento", formatBRL(r.recISSRetido ?? 0)],
+          ["DAS sem ISS (cada regime)", `−${formatBRL(r.reducaoDasISS ?? 0)}`],
+        ] as [string, string][])
+      : []),
+    ...((r.recImune ?? 0) > 0
+      ? ([
+          ["Receita imune (IBS/CBS)", formatBRL(r.recImune ?? 0)],
+          ["DAS sem tributos imunes (cada regime)", `−${formatBRL(r.reducaoDasImune ?? 0)}`],
+          ...((r.fatorAnulacao ?? 0) > 0
+            ? ([["Créditos anulados nas compras", formatPct(r.fatorAnulacao ?? 0)]] as [string, string][])
+            : []),
         ] as [string, string][])
       : []),
     ["Δ custo (Híbrido − Puro)", formatBRL(r.deltaCusto)],

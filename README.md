@@ -92,6 +92,8 @@ os elementos destacados são marcados com `data-tour="..."`.
 - **Opção pelo Híbrido:** semestral (janeiro ou julho), exercida em setembro ou março, irretratável no semestre (LC 123, art. 13, §§ 9º e 10).
 - **ICMS-ST:** vale enquanto existir ICMS (até 2032), com a parcela de ICMS do ano; ignorada no IVA pleno.
 - **Excesso de sublimite (6ª faixa):** o Simples recolhe só a CBS; o IBS é apurado pelo regime regular também no Simples puro (débito − crédito nas compras), e o cliente recebe crédito integral desse IBS. No Híbrido só a CBS muda de lugar. Conferido com a calculadora oficial da RFB (regime `SN_SUBLIMITE`, github.com/ReceitaFederal/calculadora-rtc-simples-nacional).
+- **ISS retido, isento ou não incidente (Anexos III a V, faixas 1 a 5, até 2032):** o DAS dessa receita sai sem o ISS nos dois regimes, com a partilha "sem redistribuição" do teto (Cosit 298/2019, como na calculadora da RFB).
+- **Receita imune (LC 214/2025, art. 9º, IV a VII):** sem IBS/CBS e ICMS/ISS no DAS, sem débito no Híbrido e sem crédito ao cliente; créditos das compras anulados na proporção (art. 51, § 1º), exceto livros, jornais, periódicos e radiodifusão gratuita (§ 2º).
 - **Exportação:** o DAS sobre exportação exclui CBS, IBS e ICMS/ISS (`shareTotal`) em todos os horizontes.
 - **RBT12 = 0** (início de atividade): usa a alíquota nominal.
 - **Repasse mínimo:** `null` ("Inviável") quando o ganho do cliente é ≤ 0.

@@ -117,6 +117,16 @@ export function SimulationReport({ escritorio, logo, contador, crc, empresa, tit
   const repasseMin =
     r.repasseMin === null ? "Inviável" : r.repasseMin <= 0 ? "0% (não precisa)" : formatPct(r.repasseMin, 1);
 
+  // Reduções do DAS iguais nos dois regimes: ICMS-ST, ISS retido/isento e receita imune
+  const reducoesDas = r.reducaoDasST + (r.reducaoDasISS ?? 0) + (r.reducaoDasImune ?? 0);
+  const rotuloReducoes = [
+    r.stAplicada && "ST",
+    r.issAplicado && "ISS",
+    (r.recImune ?? 0) > 0 && "imune",
+  ]
+    .filter(Boolean)
+    .join(" + ");
+  const rotuloReducoesCompleto = `DAS sem ${rotuloReducoes} (cada regime)`;
   const comparativo: [string, number, number][] = [
     ["DAS", r.dasPuro, r.dasHib],
     ["IBS/CBS por fora (débito)", r.ibsDebPuro ?? 0, r.ivaDeb],
@@ -212,15 +222,24 @@ export function SimulationReport({ escritorio, logo, contador, crc, empresa, tit
                   ["Anexo / faixa", `${anexoLabel} · ${e.faixa}ª faixa`],
                   ["RBT12", formatBRL(e.rbt12)],
                   ["Receita mensal", formatBRL(e.receitaMensal)],
-                  ["% Exportação", formatPct(e.pctExportacao)],
-                  ["% B2B (receita interna)", formatPct(e.pctB2B)],
+                  ["% Exportação / B2B (interna)", `${formatPct(e.pctExportacao)} / ${formatPct(e.pctB2B)}`],
                   ["% Compras creditáveis", formatPct(e.pctComprasCreditaveis)],
                   ...(r.stAplicada
                     ? ([["% Receita com ICMS-ST", formatPct(e.pctSubstituicaoTributaria ?? 0)]] as [string, string][])
                     : []),
+                  ...(r.issAplicado
+                    ? ([["% Receita com ISS retido/isento", formatPct(e.pctISSRetido ?? 0)]] as [string, string][])
+                    : []),
+                  ...((r.recImune ?? 0) > 0
+                    ? ([
+                        [
+                          "% Receita imune (IBS/CBS)",
+                          `${formatPct(e.pctImune ?? 0)}${(r.fatorAnulacao ?? 0) > 0 ? " · anula créditos" : ""}`,
+                        ],
+                      ] as [string, string][])
+                    : []),
                   ["Regime na saída", REGIMES_SAIDA[e.regimeSaida ?? regimePorReducao(e.reducaoSaida)].label],
-                  ["Redução na saída", formatPct(e.reducaoSaida)],
-                  ["Redução nas compras", formatPct(e.reducaoCompras)],
+                  ["Redução saída / compras", `${formatPct(e.reducaoSaida)} / ${formatPct(e.reducaoCompras)}`],
                 ]}
               />
             </View>
@@ -248,8 +267,8 @@ export function SimulationReport({ escritorio, logo, contador, crc, empresa, tit
                   ["Alíquota efetiva", formatPct(r.aliqEf, 4)],
                   ...linhasPartilha(r),
                   ["IVA saída / compras", `${formatPct(r.ivaSaida)} / ${formatPct(r.ivaCompra)}`],
-                  ...(r.stAplicada
-                    ? ([["DAS sem ICMS na ST (cada regime)", `-${formatBRL(r.reducaoDasST)}`]] as [string, string][])
+                  ...(reducoesDas > 0
+                    ? ([[rotuloReducoesCompleto, `-${formatBRL(reducoesDas)}`]] as [string, string][])
                     : []),
                 ]}
               />

@@ -302,3 +302,54 @@ describe("6ª faixa — excesso de sublimite: IBS pelo regime regular também no
     expect(r.custoPuro).toBe(r.dasPuro);
   });
 });
+
+describe("ISS retido, isento ou não incidente (Anexos III a V)", () => {
+  const p2027 = { ...PREMISSAS_PADRAO, horizonte: "2027" as const };
+  const e3: DadosEmpresa = { ...base, anexo: "III", faixa: 3, rbt12: 600_000 };
+
+  it("tira o ISS do DAS nos dois cenários sem mudar a comparação (faixa sem teto)", () => {
+    const sem = simular({ empresa: e3, premissas: p2027 });
+    const com = simular({ empresa: { ...e3, pctISSRetido: 0.4 }, premissas: p2027 });
+    const esperado = 20_000 * com.aliqEf * 0.325;
+    expect(com.issAplicado).toBe(true);
+    expect(com.reducaoDasISS).toBeCloseTo(esperado, 6);
+    expect(com.dasPuro).toBeCloseTo(sem.dasPuro - esperado, 6);
+    expect(com.dasHib).toBeCloseTo(sem.dasHib - esperado, 6);
+    expect(com.deltaCusto).toBeCloseTo(sem.deltaCusto, 6);
+  });
+
+  it("5ª faixa acima do teto: usa a partilha sem redistribuição na receita retida", () => {
+    const e5: DadosEmpresa = { ...base, anexo: "III", faixa: 5, rbt12: 3_000_000, pctISSRetido: 1 };
+    const r = simular({ empresa: e5, premissas: p2027 });
+    expect(r.tetoISSAplicado).toBe(true);
+    expect(r.reducaoDasISS).toBeCloseTo(50_000 * r.aliqEf * 0.335, 6);
+    expect(r.credPuro).toBeCloseTo(50_000 * r.aliqEf * 0.156, 6);
+  });
+
+  it("não se aplica no IVA pleno, no Anexo I nem na 6ª faixa", () => {
+    expect(simular({ empresa: { ...e3, pctISSRetido: 1 }, premissas: PREMISSAS_PADRAO }).issAplicado).toBe(false);
+    expect(simular({ empresa: { ...base, pctISSRetido: 1 }, premissas: p2027 }).issAplicado).toBe(false);
+    const f6 = { ...e3, faixa: 6 as const, rbt12: 4_000_000, pctISSRetido: 1 };
+    expect(simular({ empresa: f6, premissas: p2027 }).issAplicado).toBe(false);
+  });
+});
+
+describe("receita imune ao IBS/CBS (LC 214/2025, art. 9º)", () => {
+  it("sem IBS/CBS e sem ICMS no DAS, sem débito no Híbrido e sem crédito ao cliente", () => {
+    const sem = simular({ empresa: base, premissas: PREMISSAS_PADRAO });
+    const r = simular({ empresa: { ...base, pctImune: 0.5 }, premissas: PREMISSAS_PADRAO });
+    expect(r.recImune).toBeCloseTo(25_000, 6);
+    expect(r.reducaoDasImune).toBeCloseTo(25_000 * r.aliqEf * r.shareTotal, 6);
+    expect(r.ivaDeb).toBeCloseTo(sem.ivaDeb / 2, 6);
+    expect(r.credHib).toBeCloseTo(sem.credHib / 2, 6);
+    expect(r.credPuro).toBeCloseTo(sem.credPuro / 2, 6);
+    expect(r.ivaCred).toBeCloseTo(sem.ivaCred, 6); // livros: créditos mantidos (art. 51, § 2º)
+  });
+
+  it("anula os créditos das compras na proporção quando a imunidade não os mantém (art. 51, § 1º)", () => {
+    const sem = simular({ empresa: base, premissas: PREMISSAS_PADRAO });
+    const r = simular({ empresa: { ...base, pctImune: 0.5, imuneAnulaCredito: true }, premissas: PREMISSAS_PADRAO });
+    expect(r.fatorAnulacao).toBeCloseTo(0.5, 9);
+    expect(r.ivaCred).toBeCloseTo(sem.ivaCred * 0.5, 6);
+  });
+});

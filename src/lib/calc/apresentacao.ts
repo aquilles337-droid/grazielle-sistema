@@ -17,7 +17,7 @@ export function linhasPartilha(r: SimulationResult): [string, string][] {
       ["Parcela que sai do DAS", formatPct(r.shareSai)],
     ];
   }
-  const teto = r.tetoISSAplicado && r.tetoISS ? ` (ISS no teto de ${formatPct(r.tetoISS, 1)})` : "";
+  const teto = r.tetoISSAplicado && r.tetoISS ? ` (teto ISS ${formatPct(r.tetoISS, 1)})` : "";
   return [
     [`CBS / IBS / ICMS-ISS no DAS${teto}`, `${formatPct(r.shareCBS)} / ${formatPct(r.shareIBS)} / ${formatPct(r.shareICMSISS)}`],
     ["Sai do DAS no Híbrido (CBS + IBS)", formatPct(r.shareSai)],
